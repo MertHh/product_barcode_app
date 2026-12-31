@@ -30,7 +30,8 @@ Future<void> enter(WidgetTester tester, String key, String value) async {
   await tester.ensureVisible(field);
   await tester.pumpAndSettle();
   await tester.tap(field);
-  await tester.pump();
+  // On a phone the keyboard slides in and moves the page.
+  await settle(tester);
   await tester.enterText(field, value);
   await tester.pump();
 }
