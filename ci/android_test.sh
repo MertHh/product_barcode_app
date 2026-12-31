@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Runs on an Android emulator: add products, restart as the release app,
-# then check that the data is still there, edit it and delete it.
+# Runs on an Android emulator: add products, restart the app and check that
+# the data is still there, edit and delete it, then try the release APK.
 set -euo pipefail
 APP=com.bim493.product_barcode_app
 
@@ -25,14 +25,24 @@ run_test() {
 }
 
 run_test out/first_run.apk
-
-# The release APK must start and show the saved products.
-adb logcat -c
-adb install -r out/product_barcode_app.apk
-adb shell am start -W -n "$APP/.MainActivity"
-sleep 10
-adb exec-out screencap -p > out/release_app.png
-adb shell pidof "$APP" || { adb logcat -d -s flutter:V AndroidRuntime:E; exit 1; }
-adb shell am force-stop "$APP"
-
 run_test out/second_run.apk
+
+# The release APK must also start from a clean install. The screen only
+# appears after the database has been opened.
+adb uninstall "$APP"
+adb logcat -c
+adb install out/product_barcode_app.apk
+adb shell am start -W -n "$APP/.MainActivity"
+for _ in $(seq 1 15); do
+  sleep 2
+  adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 || true
+  if adb shell cat /sdcard/ui.xml 2>/dev/null | grep -q "No products yet"; then
+    adb exec-out screencap -p > out/release_app.png
+    echo "PASSED: release APK"
+    exit 0
+  fi
+done
+echo "FAILED: release APK"
+adb logcat -d -s flutter:V AndroidRuntime:E
+adb exec-out screencap -p > out/failure.png
+exit 1
